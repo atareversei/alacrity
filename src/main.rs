@@ -1,3 +1,3 @@
-mod url;
+mod net;
 
 fn main() {}
