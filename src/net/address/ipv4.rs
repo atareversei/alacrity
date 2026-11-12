@@ -2,6 +2,10 @@
 pub struct IPv4Address(u32);
 
 impl IPv4Address {
+    pub fn new(address: u32) -> Self {
+        Self(address)
+    }
+
     pub fn new_from_string(address: &str) -> Result<Self, String> {
         if address.len() > 15 {
             return Err(format!("IPv4 Address has wrong structure: {address}"));

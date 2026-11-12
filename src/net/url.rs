@@ -1,6 +1,6 @@
 pub mod scheme;
 
-use crate::net::address::ipv6::IPv6Address;
+use crate::net::address::{ipv4::IPv4Address, ipv6::IPv6Address};
 
 use super::address::Host;
 use scheme::Scheme;
@@ -53,37 +53,52 @@ impl Url {
     }
 
     fn parse_authority(authority: &str) -> Result<(Host, Option<u16>), UrlError> {
-        if let Some(ipv6) = authority.strip_prefix("[") {
-            match authority.split_once("]:") {
-                Some((ipv6, port)) => {
-                    let Ok(port) = port.parse::<u16>() else {
-                        return Err(UrlError::InvalidPort(format!("Invalid port: {}", port)));
-                    };
-                    let ipv6 = IPv6Address::new_from_string(ipv6)
-                        .map_err(|err| UrlError::InvalidHost(err.to_string()))?;
-                    Ok((Host::IPv6(ipv6), Some(port)))
-                }
-                None => {
-                    let ipv6 = authority.strip_suffix("]").ok_or_else(|| {
-                        UrlError::InvalidStructure(format!(
-                            "Invalid IPv6 host structure: {}",
-                            authority
-                        ))
-                    })?;
-                    let ipv6 = IPv6Address::new_from_string(ipv6)
-                        .map_err(|err| UrlError::InvalidHost(err.to_string()))?;
-                    Ok((Host::IPv6(ipv6), None))
-                }
+        let mut host_until: Option<usize> = None;
+        let mut has_ipv6_hints = false;
+        let port_string: Option<&str> = match authority.find("]:") {
+            Some(loc) => {
+                host_until = authority.find("]:");
+                has_ipv6_hints = true;
+                Some(&authority[loc + 2..])
             }
-        } else {
-            match authority.split_once(":") {
-                Some((host, port)) => {
-                    let Ok(port) = port.parse::<u16>() else {
-                        return Err(UrlError::InvalidPort(format!("Invalid port: {}", port)));
-                    };
-                    Ok((Host::Regular(host.to_string()), Some(port)))
+            None => match authority.find(":") {
+                Some(loc) => {
+                    host_until = authority.find(":");
+                    Some(&authority[loc + 1..])
                 }
-                None => Ok((Host::Regular(authority.to_string()), None)),
+                None => None,
+            },
+        };
+        let port: Option<u16> = match port_string {
+            Some(p) => {
+                let Ok(port) = p.parse::<u16>() else {
+                    return Err(UrlError::InvalidPort(format!("Invalid port: {}", p)));
+                };
+                Some(port)
+            }
+            None => None,
+        };
+
+        let host_string: &str = match host_until {
+            Some(loc) => &authority[..loc],
+            None => authority,
+        };
+
+        if let Some(ipv6) = host_string.strip_prefix("[") {
+            if !has_ipv6_hints {
+                return Err(UrlError::InvalidStructure(format!(
+                    "Invalid IPv6 host structure: {}",
+                    authority
+                )));
+            }
+            let ipv6 = IPv6Address::new_from_string(ipv6)
+                .map_err(|err| UrlError::InvalidHost(err.to_string()))?;
+            Ok((Host::IPv6(ipv6), port))
+        } else {
+            let ipv4_res = IPv4Address::new_from_string(host_string);
+            match ipv4_res {
+                Ok(ipv4) => Ok((Host::IPv4(ipv4), port)),
+                Err(_) => Ok((Host::Regular(host_string.to_string()), port)),
             }
         }
     }
@@ -162,11 +177,42 @@ mod tests {
     }
 
     #[test]
+    fn faulty_host() {
+        let url = Url::new("http://[aa::bb:32");
+        assert!(url.is_err());
+
+        let url = Url::new("http://[aa::bb]:32:46");
+        assert!(url.is_err());
+    }
+
+    #[test]
     fn faulty_port() {
         let url = Url::new("http://example.com:");
         assert!(url.is_err());
 
         let url = Url::new("http://exmaple.com:port");
         assert!(url.is_err());
+    }
+
+    #[test]
+    fn ipv4_hosts() {
+        let url = Url::new("http://0.0.0.245:22/about?id=10#test").unwrap();
+        assert_eq!(url.scheme, Scheme::Http);
+        assert_eq!(url.host, Host::IPv4(IPv4Address::new(245)));
+        assert_eq!(url.port, Some(22));
+        assert_eq!(url.path, Some("/about".to_string()));
+        assert_eq!(url.query, Some("?id=10".to_string()));
+        assert_eq!(url.fragment, Some("#test".to_string()));
+    }
+
+    #[test]
+    fn ipv4_like_host_falls_through_to_regular() {
+        let url = Url::new("http://0.0.0.2c:22/about?id=10#test").unwrap();
+        assert_eq!(url.scheme, Scheme::Http);
+        assert_eq!(url.host, Host::Regular("0.0.0.2c".to_string()));
+        assert_eq!(url.port, Some(22));
+        assert_eq!(url.path, Some("/about".to_string()));
+        assert_eq!(url.query, Some("?id=10".to_string()));
+        assert_eq!(url.fragment, Some("#test".to_string()));
     }
 }
