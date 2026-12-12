@@ -5,7 +5,7 @@ pub mod regular;
 use ipv4::IPv4Address;
 use ipv6::IPv6Address;
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub enum Host {
     IPv4(IPv4Address),
     IPv6(IPv6Address),

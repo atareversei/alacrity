@@ -1,5 +1,5 @@
 // TODO: implement ipv6 address parsing
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone, Copy)]
 pub struct IPv6Address(u128);
 
 impl IPv6Address {

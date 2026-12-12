@@ -6,3 +6,4 @@ edition = "2024"
 [dependencies]
 sdl2 = "0.38"
 skia-safe = { version = "0.157", features = ["textlayout"] }
+rand = "0.9"
