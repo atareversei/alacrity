@@ -29,7 +29,7 @@ impl Url {
 
 #[cfg(test)]
 mod tests {
-    use crate::net::address::{Host, ipv4::IPv4Address};
+    use crate::net::address::{Host, ipv4::Ipv4Address};
 
     use super::*;
 
@@ -113,7 +113,7 @@ mod tests {
         let Url::Http(url) = url else {
             panic!("Expected HTTP URL");
         };
-        assert_eq!(url.host, Host::IPv4(IPv4Address::new(245)));
+        assert_eq!(url.host, Host::IPv4(Ipv4Address::new(245)));
         assert_eq!(url.port, Some(22));
         assert_eq!(url.path, Some("/about".to_string()));
         assert_eq!(url.query, Some("?id=10".to_string()));

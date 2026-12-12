@@ -1,35 +1,55 @@
+use std::net::UdpSocket;
+
 use crate::net::address::Host;
-use crate::net::address::ipv4::IPv4Address;
-use crate::net::address::ipv6::IPv6Address;
+use crate::net::address::ipv4::Ipv4Address;
+use crate::net::address::ipv6::Ipv6Address;
 use crate::net::url::remote_url::RemoteUrl;
+use crate::settings::net::dns::DnsSettings;
 use rand::Rng;
 
 const MAX_SUB_DOMAIN_NAME_LENGTH: usize = 63;
 
-pub struct DnsClient {}
+pub struct DnsClient<'s> {
+    settings: &'s DnsSettings,
+}
 
-impl DnsClient {
-    pub fn new() -> Self {
-        Self {}
+impl<'s> DnsClient<'s> {
+    pub fn new(settings: &'s DnsSettings) -> Self {
+        Self { settings }
     }
 
     pub fn query_a(
         &self,
         url: &RemoteUrl,
         options: &DnsQueryOptions,
-    ) -> Result<Vec<IPv4Address>, DnsClientError> {
+    ) -> Result<Vec<Ipv4Address>, DnsClientError> {
         match url.host.clone() {
             Host::IPv4(ipv4) => Ok(vec![ipv4]),
             Host::IPv6(ipv6) => Err(DnsClientError::Ipv6ForQueryA),
             Host::Regular(url) => {
                 let header = self.construct_header(options);
-                let question = self.encode_question(&url);
+                let question = self.encode_question(&url)?;
+                let mut query = Vec::with_capacity(header.len() + question.len());
+                query.extend_from_slice(&header);
+                query.extend_from_slice(&question);
+
+                let socket =
+                    UdpSocket::bind("127.0.0.1:0").map_err(|_| DnsClientError::ConnectionError)?;
+                // todo: implement a networking layer maybe, implement retries.
+                socket
+                    .send_to(&query, self.settings.get_primary_address())
+                    .map_err(|_| DnsClientError::ConnectionError)?;
+                let mut buffer = [0; 1024];
+                let (received, src) = socket
+                    .recv_from(&mut buffer)
+                    .map_err(|_| DnsClientError::ConnectionError)?;
+                // todo: parse the response
                 Err(DnsClientError::Ipv6ForQueryA)
             }
         }
     }
 
-    pub fn query_aaaa(&self, url: RemoteUrl) -> Vec<IPv6Address> {
+    pub fn query_aaaa(&self, url: RemoteUrl) -> Vec<Ipv6Address> {
         todo!("implement");
     }
 
@@ -65,7 +85,7 @@ impl DnsClient {
         for sub in domain_name.split(".") {
             let len = sub.len();
             if len > MAX_SUB_DOMAIN_NAME_LENGTH {
-                return Err(DnsClientError::SubDomainNameExceedingStandardLength);
+                return Err(DnsClientError::SubDomainExceedingLength);
             };
 
             question[idx] = sub.len() as u8;
@@ -98,7 +118,8 @@ impl DnsOpcode {}
 pub enum DnsClientError {
     Ipv6ForQueryA,
     Ipv4ForQueryAAAA,
-    SubDomainNameExceedingStandardLength,
+    SubDomainExceedingLength,
+    ConnectionError,
 }
 
 #[cfg(test)]
@@ -107,7 +128,8 @@ mod tests {
 
     #[test]
     fn query_header_construction() {
-        let client = DnsClient::new();
+        let settings = DnsSettings::new();
+        let client = DnsClient::new(&settings);
         let header = client.construct_header(&DnsQueryOptions {
             recursion: true,
             opcode: DnsOpcode::Standard,
@@ -120,7 +142,8 @@ mod tests {
 
     #[test]
     fn query_question_encoding() {
-        let client = DnsClient::new();
+        let settings = DnsSettings::new();
+        let client = DnsClient::new(&settings);
         let question = client.encode_question("www.example.com").unwrap();
         assert_eq!(
             question,

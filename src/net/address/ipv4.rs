@@ -1,7 +1,9 @@
-#[derive(Debug, PartialEq, Clone, Copy)]
-pub struct IPv4Address(u32);
+use std::net::Ipv4Addr;
 
-impl IPv4Address {
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub struct Ipv4Address(u32);
+
+impl Ipv4Address {
     pub fn new(address: u32) -> Self {
         Self(address)
     }
@@ -23,7 +25,17 @@ impl IPv4Address {
             addr |= octet as u32;
         }
 
-        Ok(IPv4Address(addr))
+        Ok(Ipv4Address(addr))
+    }
+}
+
+// I intend to use my onw custom implementations of Ipv4 and Ipv6,
+// but other stdlib functions accept the, ah "standard", variant.
+// So I have to convert back and forth too keep the experiments
+// going.
+impl From<Ipv4Address> for Ipv4Addr {
+    fn from(address: Ipv4Address) -> Self {
+        Ipv4Addr::from(address.0)
     }
 }
 
@@ -33,21 +45,21 @@ pub mod tests {
 
     #[test]
     fn handles_string_input_correctly() {
-        let ipv4 = IPv4Address::new_from_string("0.0.0.0").unwrap();
+        let ipv4 = Ipv4Address::new_from_string("0.0.0.0").unwrap();
         assert_eq!(ipv4.0, 0);
-        let ipv4 = IPv4Address::new_from_string("192.168.1.1").unwrap();
+        let ipv4 = Ipv4Address::new_from_string("192.168.1.1").unwrap();
         assert_eq!(ipv4.0, 3_232_235_777);
-        let ipv4 = IPv4Address::new_from_string("255.255.255.255").unwrap();
+        let ipv4 = Ipv4Address::new_from_string("255.255.255.255").unwrap();
         assert_eq!(ipv4.0, 0xFFFFFFFF);
     }
 
     #[test]
     fn handles_faulty_strings() {
-        let ipv4 = IPv4Address::new_from_string("www.exa.mple.co");
+        let ipv4 = Ipv4Address::new_from_string("www.exa.mple.co");
         assert!(ipv4.is_err());
-        let ipv4 = IPv4Address::new_from_string("192.168.340.2");
+        let ipv4 = Ipv4Address::new_from_string("192.168.340.2");
         assert!(ipv4.is_err());
-        let ipv4 = IPv4Address::new_from_string("192.169.244.21.21");
+        let ipv4 = Ipv4Address::new_from_string("192.169.244.21.21");
         assert!(ipv4.is_err());
     }
 }

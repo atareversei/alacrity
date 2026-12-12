@@ -1,5 +1,5 @@
 use super::errors::UrlError;
-use crate::net::address::{Host, ipv4::IPv4Address, ipv6::IPv6Address};
+use crate::net::address::{Host, ipv4::Ipv4Address, ipv6::Ipv6Address};
 
 #[derive(Debug)]
 pub struct RemoteUrl {
@@ -84,11 +84,11 @@ impl RemoteUrl {
                     authority
                 )));
             }
-            let ipv6 = IPv6Address::new_from_string(ipv6)
+            let ipv6 = Ipv6Address::new_from_string(ipv6)
                 .map_err(|err| UrlError::InvalidHost(err.to_string()))?;
             Ok((Host::IPv6(ipv6), port))
         } else {
-            let ipv4_res = IPv4Address::new_from_string(host_string);
+            let ipv4_res = Ipv4Address::new_from_string(host_string);
             match ipv4_res {
                 Ok(ipv4) => Ok((Host::IPv4(ipv4), port)),
                 Err(_) => Ok((Host::Regular(host_string.to_string()), port)),
